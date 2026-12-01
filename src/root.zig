@@ -26,104 +26,100 @@ pub const Instruction = union(enum) {
 };
 
 pub const ParseError = error{
-    InvalidSyntax,
+    UnmatchedClosingBracket,
+    UnmatchedOpeningBracket,
 } || std.mem.Allocator.Error;
 
 pub fn parse(allocator: std.mem.Allocator, src: []const u8) ParseError![]const Instruction {
     var instructions: []Instruction = try allocator.alloc(Instruction, 1024);
-    var instruction_idx: usize = 0;
-    var open_loops: usize = 0;
-    var closed_loops: usize = 0;
+    var idx: usize = 0;
+    var stack: std.ArrayList(usize) = .empty;
     for (src) |i| {
-        if (i == '[') {
-            open_loops += 1;
-        } else if (i == ']') {
-            if (open_loops >= closed_loops) {
-                return ParseError.InvalidSyntax;
-            }
-            closed_loops += 1;
-        }
-
         switch (i) {
             '+' => {
-                instructions[instruction_idx] = .{ .increment = 1 };
-                instruction_idx += 1;
+                instructions[idx] = .{ .increment = 1 };
+                idx += 1;
             },
             '-' => {
-                instructions[instruction_idx] = .{ .decrement = 1 };
-                instruction_idx += 1;
+                instructions[idx] = .{ .decrement = 1 };
+                idx += 1;
             },
             '>' => {
-                instructions[instruction_idx] = .{ .move_right = 1 };
-                instruction_idx += 1;
+                instructions[idx] = .{ .move_right = 1 };
+                idx += 1;
             },
             '<' => {
-                instructions[instruction_idx] = .{ .move_left = 1 };
-                instruction_idx += 1;
+                instructions[idx] = .{ .move_left = 1 };
+                idx += 1;
             },
             '.' => {
-                instructions[instruction_idx] = .output;
-                instruction_idx += 1;
+                instructions[idx] = .output;
+                idx += 1;
             },
             ',' => {
-                instructions[instruction_idx] = .input;
-                instruction_idx += 1;
+                instructions[idx] = .input;
+                idx += 1;
             },
             '[' => {
-                // TODO: properly implement
-                instructions[instruction_idx] = .{ .jump_if_zero = 0 };
-                instruction_idx += 1;
+                try stack.append(allocator, idx);
+                instructions[idx] = .{ .jump_if_zero = 0 };
+                idx += 1;
             },
             ']' => {
-                // TODO: properly implement
-                instructions[instruction_idx] = .{ .jump_if_not_zero = 0 };
-                instruction_idx += 1;
+                const loop_start_idx = stack.pop() orelse return ParseError.UnmatchedClosingBracket;
+                const loop_end_idx = idx;
+                instructions[idx] = .{ .jump_if_not_zero = loop_start_idx };
+                idx += 1;
+                instructions[loop_start_idx] = .{ .jump_if_zero = loop_end_idx };
             },
             else => continue,
         }
     }
-    if (open_loops != closed_loops) {
-        return ParseError.InvalidSyntax;
+    if (stack.items.len != 0) {
+        return ParseError.UnmatchedOpeningBracket;
     }
-    return instructions[0..instruction_idx];
+    return instructions[0..idx];
 }
 
 pub fn run(instructions: []const Instruction, tape: []u8, stdin: *Io.Reader, stdout: *Io.Writer) !void {
-    var pointer: usize = 0;
-    for (instructions) |ins| {
+    var data_pointer: usize = 0;
+    var instruction_pointer: usize = 0;
+    while (instruction_pointer < instructions.len) : (instruction_pointer += 1) {
+        const ins = instructions[instruction_pointer];
         switch (ins) {
             .increment => |n| {
-                tape[pointer] +%= n;
+                tape[data_pointer] +%= n;
             },
             .decrement => |n| {
-                tape[pointer] -%= n;
+                tape[data_pointer] -%= n;
             },
             .move_right => |n| {
-                pointer = (pointer + (n % tape.len)) % tape.len;
+                data_pointer = (data_pointer + (n % tape.len)) % tape.len;
             },
             .move_left => |n| {
-                pointer = (pointer + tape.len - (n % tape.len)) % tape.len;
+                data_pointer = (data_pointer + tape.len - (n % tape.len)) % tape.len;
             },
             .input => {
-                tape[pointer] = stdin.takeByte() catch |err| switch (err) {
-                    error.EndOfStream => tape[pointer],
+                try stdout.flush();
+                tape[data_pointer] = stdin.takeByte() catch |err| switch (err) {
+                    error.EndOfStream => tape[data_pointer],
                     else => return err,
                 };
             },
             .output => {
-                try stdout.print("{c}", .{tape[pointer]});
-                try stdout.flush();
+                try stdout.print("{c}", .{tape[data_pointer]});
             },
-            .jump_if_not_zero => |new_pointer| {
-                if (tape[pointer] != 0) {
-                    pointer = new_pointer;
+            .jump_if_not_zero => |new_instruction_pointer| {
+                if (tape[data_pointer] != 0) {
+                    instruction_pointer = new_instruction_pointer;
                 }
             },
-            .jump_if_zero => |new_pointer| {
-                if (tape[pointer] == 0) {
-                    pointer = new_pointer;
+            .jump_if_zero => |new_instruction_pointer| {
+                if (tape[data_pointer] == 0) {
+                    instruction_pointer = new_instruction_pointer;
                 }
             },
         }
     }
+    try stdout.flush();
 }

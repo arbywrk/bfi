@@ -3,6 +3,18 @@ const Io = std.Io;
 
 const bfc = @import("bfc");
 
+pub fn get_src(allocator: std.mem.Allocator, src_file_reader: *Io.Reader) ![]const u8 {
+    var src: std.ArrayList(u8) = .empty;
+    while (true) {
+        const c: u8 = src_file_reader.takeByte() catch |err| switch (err) {
+            error.EndOfStream => break,
+            else => return err,
+        };
+        try src.append(allocator, c);
+    }
+    return src.items;
+}
+
 pub fn main(init: std.process.Init) !void {
     // This is appropriate for anything that lives as long as the process.
     const arena: std.mem.Allocator = init.arena.allocator();

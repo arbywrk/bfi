@@ -102,7 +102,7 @@ pub fn run(instructions: []const Instruction, tape: []u8, stdin: *Io.Reader, std
             .input => {
                 try stdout.flush();
                 tape[data_pointer] = stdin.takeByte() catch |err| switch (err) {
-                    error.EndOfStream => tape[data_pointer],
+                    error.EndOfStream => 0,
                     else => return err,
                 };
             },

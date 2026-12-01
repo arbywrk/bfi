@@ -1,7 +1,7 @@
 const std = @import("std");
 const Io = std.Io;
 
-const bfc = @import("bfc");
+const bfi = @import("bfi");
 
 pub fn get_src(allocator: std.mem.Allocator, src_file_reader: *Io.Reader) ![]const u8 {
     var src: std.ArrayList(u8) = .empty;
@@ -43,8 +43,8 @@ pub fn main(init: std.process.Init) !void {
     var file_buffer: [1024]u8 = undefined;
     var file_reader: Io.File.Reader = file.reader(io, &file_buffer);
     const reader = &file_reader.interface;
-    const src = try bfc.get_src(arena, reader);
-    const instructions = try bfc.parse(arena, src);
+    const src = try bfi.get_src(arena, reader);
+    const instructions = try bfi.parse(arena, src);
     var tape: [30000]u8 = @splat(0);
-    try bfc.run(instructions, &tape, stdin_reader, stdout_writer);
+    try bfi.run(instructions, &tape, stdin_reader, stdout_writer);
 }

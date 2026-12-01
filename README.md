@@ -1,1 +1,1 @@
-# Brainfuck Compiler
+# Brainfuck Interpreter
